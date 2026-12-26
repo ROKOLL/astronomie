@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Das Sonnensystem in Bewegung</title>
+<style>
+  :root {
+    --nacht: #080b16; --tafel: rgba(15, 20, 38, .86); --linie: rgba(170, 188, 230, .2);
+    --text: #e8ecf7; --leise: #a3aeca; --gold: #f4c266;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--nacht); color: var(--text);
+    font: 15px/1.45 var(--sans); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
+  canvas.zieht { cursor: grabbing; }
+  button, input { font: inherit; color: inherit; }
+  button { background: transparent; border: 1px solid var(--linie); border-radius: 6px; min-height: 36px;
+    padding: 0 12px; cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--gold); }
+  button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1b1403; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  #kopf { position: fixed; top: 20px; left: 24px; pointer-events: none; }
+  h1 { font: 400 17px/1.2 var(--serif); margin: 0; color: var(--leise); }
+  #datum { font: 400 32px/1.2 var(--serif); font-variant-numeric: tabular-nums; }
+  #hinweis { color: var(--gold); font-size: 13px; max-width: 270px; }
+
+  #liste { position: fixed; left: 16px; top: 108px; display: flex; flex-direction: column; gap: 2px; }
+  #liste button { display: flex; align-items: center; gap: 10px; border-color: transparent; text-align: left; padding: 0 12px 0 8px; }
+  #liste button:hover { border-color: var(--linie); }
+  #liste button[aria-pressed="true"] { background: var(--tafel); border-color: var(--gold); color: var(--text); }
+  #liste i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+
+  #info { position: fixed; right: 20px; top: 20px; width: 300px; max-height: calc(100% - 130px); overflow: auto;
+    background: var(--tafel); border: 1px solid var(--linie); border-radius: 10px; padding: 16px 18px; }
+  #info h2 { font: 400 28px/1.1 var(--serif); margin: 0 40px 8px 0; }
+  #info p { margin: 0 0 12px; color: var(--leise); }
+  #zu { position: absolute; right: 10px; top: 10px; width: 36px; padding: 0; font-size: 20px; border-color: transparent; }
+  dl { display: grid; grid-template-columns: auto auto; gap: 5px 12px; margin: 0; font-size: 14px; }
+  dt { color: var(--leise); } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  #info h3 { font: 600 13px var(--sans); color: var(--gold); margin: 14px 0 6px; }
+  #folgen { width: 100%; margin-top: 14px; }
+
+  #leiste { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px);
+    display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: center;
+    background: var(--tafel); border: 1px solid var(--linie); border-radius: 10px; padding: 10px 14px; }
+  .gruppe { display: flex; align-items: center; gap: 6px; }
+  #spiel { min-width: 92px; }
+  #tempo { width: 150px; accent-color: var(--gold); }
+  #tempotext { width: 150px; font-size: 13px; color: var(--leise); font-variant-numeric: tabular-nums; }
+  input[type="date"] { background: transparent; border: 1px solid var(--linie); border-radius: 6px; height: 36px; padding: 0 8px; color-scheme: dark; }
+  #masse { position: fixed; right: 22px; bottom: 84px; max-width: 300px; font-size: 12.5px; color: var(--leise); text-align: right; pointer-events: none; }
+
+  @media (max-width: 1080px) { #masse { bottom: 132px; } #info { max-height: calc(100% - 200px); } }
+  @media (max-width: 720px) {
+    #kopf { top: 10px; left: 14px; } h1 { font-size: 14px; } #datum { font-size: 24px; }
+    #liste { top: 66px; left: 0; right: 0; flex-direction: row; overflow-x: auto; padding: 4px 10px; scrollbar-width: none; }
+    #leiste { bottom: 8px; padding: 8px; gap: 6px 10px; width: calc(100% - 16px); max-width: none; }
+    #tempo { width: 110px; } #tempotext { width: 128px; }
+    #info { left: 8px; right: 8px; width: auto; top: auto; bottom: 190px; max-height: 38%; padding: 12px 14px; }
+    #info h2 { font-size: 22px; }
+    #masse { display: none; }
+    #leiste button { padding: 0 8px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="himmel" role="img" aria-label="Animierte Ansicht der acht Planeten auf ihren Bahnen um die Sonne"></canvas>
+
+<header id="kopf">
+  <h1>Das Sonnensystem am</h1>
+  <div id="datum"></div>
+  <div id="hinweis" hidden></div>
+</header>
+
+<nav id="liste" aria-label="Planeten"></nav>
+
+<aside id="info" hidden aria-label="Angaben zum Planeten">
+  <button id="zu" aria-label="Angaben schließen">×</button>
+  <h2 id="iName"></h2>
+  <p id="iText"></p>
+  <h3>In diesem Moment</h3>
+  <dl>
+    <dt>Abstand zur Sonne</dt><dd id="iSonne"></dd>
+    <dt>Bahntempo</dt><dd id="iTempo"></dd>
+    <dt id="iErdeT">Abstand zur Erde</dt><dd id="iErde"></dd>
+    <dt>Licht von der Sonne</dt><dd id="iLicht"></dd>
+  </dl>
+  <h3>Steckbrief</h3>
+  <dl id="iFest"></dl>
+  <button id="folgen" aria-pressed="false">Planet in die Mitte setzen</button>
+</aside>
+
+<div id="masse"></div>
+
+<div id="leiste" role="group" aria-label="Steuerung">
+  <div class="gruppe">
+    <button id="spiel">Pause</button>
+    <button id="richtung" aria-pressed="false">Rückwärts</button>
+  </div>
+  <div class="gruppe">
+    <input id="tempo" type="range" min="0" max="100" step="1" aria-label="Geschwindigkeit der Zeit">
+    <span id="tempotext"></span>
+  </div>
+  <div class="gruppe">
+    <input id="wahl" type="date" min="1800-01-01" max="2050-12-31" aria-label="Datum wählen">
+    <button id="heute">Heute</button>
+  </div>
+  <div class="gruppe">
+    <button id="echt" aria-pressed="false">Echte Abstände</button>
+    <button id="innen">Innere Planeten</button>
+    <button id="alle">Alle Planeten</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------
+   DATEN
+   el   = Bahnelemente (J2000): a [AE], e, I, L, ϖ, Ω [Grad]
+   rate = ihre Änderung pro Jahrhundert
+   Quelle: NASA/JPL, Approximate Positions of the Planets, Tabelle 1
+   (gültig 1800-2050). Steckbriefe: NASA Planetary Fact Sheet,
+   Monde: NASA/JPL, Stand Dezember 2026.
+------------------------------------------------------------------- */
+const PLANETEN = [
+  { name: "Merkur", farbe: "#b9aa9a", d: 4879, jahr: "88,0 Tage", dreh: "58,7 Tage", temp: 167, monde: 0, neig: "0,03°",
+    el: [0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593],
+    rate: [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081],
+    text: "Er hat die am stärksten elliptische Bahn aller Planeten: Sein Sonnenabstand schwankt zwischen 46 und 70 Millionen Kilometern." },
+  { name: "Venus", farbe: "#ecd08e", d: 12104, jahr: "224,7 Tage", dreh: "243 Tage, rückläufig", temp: 464, monde: 0, neig: "177,4°",
+    el: [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255],
+    rate: [0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418],
+    text: "Sie braucht für eine Drehung um sich selbst länger als für einen Umlauf um die Sonne, und sie dreht sich andersherum als die Erde." },
+  { name: "Erde", farbe: "#5f9df0", d: 12756, jahr: "365,2 Tage", dreh: "23,9 Stunden", temp: 15, monde: 1, neig: "23,4°",
+    el: [1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0],
+    rate: [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0],
+    text: "Der Sonne am nächsten steht sie Anfang Januar. Die Jahreszeiten kommen also nicht vom Abstand, sondern von der geneigten Erdachse." },
+  { name: "Mars", farbe: "#e07a4c", d: 6792, jahr: "687,0 Tage", dreh: "24,6 Stunden", temp: -65, monde: 2, neig: "25,2°",
+    el: [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891],
+    rate: [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343],
+    text: "An seiner deutlich elliptischen Bahn fand Johannes Kepler heraus, dass Planeten auf Ellipsen laufen und nicht auf Kreisen." },
+  { name: "Jupiter", farbe: "#d9b08a", d: 142984, jahr: "11,9 Jahre", dreh: "9,9 Stunden", temp: -110, monde: 115, neig: "3,1°",
+    el: [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909],
+    rate: [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106],
+    text: "Er hat mehr als doppelt so viel Masse wie alle anderen Planeten zusammen." },
+  { name: "Saturn", farbe: "#e6cf9c", d: 120536, jahr: "29,4 Jahre", dreh: "10,7 Stunden", temp: -140, monde: 293, neig: "26,7°",
+    el: [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448],
+    rate: [-0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794],
+    text: "Seine Ringe bestehen überwiegend aus Wassereis. Im Durchschnitt ist er weniger dicht als Wasser." },
+  { name: "Uranus", farbe: "#9adbe0", d: 51118, jahr: "83,7 Jahre", dreh: "17,2 Stunden, rückläufig", temp: -195, monde: 29, neig: "97,8°",
+    el: [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503],
+    rate: [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589],
+    text: "Seine Achse liegt fast in der Bahnebene. Er rollt gewissermaßen um die Sonne." },
+  { name: "Neptun", farbe: "#5d7df0", d: 49528, jahr: "163,7 Jahre", dreh: "16,1 Stunden", temp: -200, monde: 16, neig: "28,3°",
+    el: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574],
+    rate: [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664],
+    text: "Er wurde 1846 in Berlin entdeckt, nahe der Stelle, die Urbain Le Verrier zuvor berechnet hatte. Seinen ersten Umlauf seither vollendete er 2011." }
+];
+const AE_KM = 149597870.7, LICHT_S = 499.004784, RAD = Math.PI / 180, TAG = 864e5;
+const J2000 = Date.UTC(2000, 0, 1, 12);
+const ERDE = PLANETEN[2], SATURN = PLANETEN[5];
+
+/* ---------------------------- HIMMELSMECHANIK --------------------------- */
+function elemente(p, t) {                       // t = Tage seit J2000
+  const T = t / 36525, w = p.el.map((v, i) => v + p.rate[i] * T);
+  const e = w[1], O = w[5] * RAD, om = (w[4] - w[5]) * RAD, I = w[2] * RAD;
+  const cO = Math.cos(O), sO = Math.sin(O), co = Math.cos(om), so = Math.sin(om), cI = Math.cos(I), sI = Math.sin(I);
+  return { a: w[0], e, M: (((w[3] - w[4]) % 360 + 540) % 360 - 180) * RAD,
+    P: [co * cO - so * sO * cI, co * sO + so * cO * cI, so * sI],
+    Q: [-so * cO - co * sO * cI, -so * sO + co * cO * cI, co * sI] };
+}
+function kepler(M, e) {                         // löst M = E - e·sin E (Newton)
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 12; i++) {
+    const dE = (M - E + e * Math.sin(E)) / (1 - e * Math.cos(E));
+    E += dE; if (Math.abs(dE) < 1e-10) break;
+  }
+  return E;
+}
+function punkt(b, E) {                          // Ort auf der Ellipse, in AE
+  const x = b.a * (Math.cos(E) - b.e), y = b.a * Math.sqrt(1 - b.e * b.e) * Math.sin(E);
+  return [b.P[0] * x + b.Q[0] * y, b.P[1] * x + b.Q[1] * y, b.P[2] * x + b.Q[2] * y];
+}
+const laenge = v => Math.hypot(v[0], v[1], v[2]);
+function ort(p, t) { const b = elemente(p, t); return punkt(b, kepler(b.M, b.e)); }
+
+/* -------------------------------- ZUSTAND ------------------------------- */
+const $ = id => document.getElementById(id);
+const cv = $("himmel"), cx = cv.getContext("2d");
+const ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const jetzt = () => (Date.now() - J2000) / TAG;
+const GRENZE = [(Date.UTC(1000, 0, 1) - J2000) / TAG, (Date.UTC(3000, 0, 1) - J2000) / TAG];
+let zeit = jetzt(), laeuft = true, sinn = 1, tempo = 20;
+let az = -0.5, el = 0.8, zoom = 1, gewaehlt = null, folgen = false;
+let potenz = 0.5, zielPotenz = 0.5;             // 0,5 = gestaucht (Wurzel), 1 = echte Abstände
+let W = 0, H = 0, mitteX = 0, mitteY = 0, basis = 1, zielZoom = 1;
+const AUSSEN = 30.07;
+
+function groesse() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const schmal = W <= 720, oben = schmal ? 110 : 20;
+  const unten = schmal && gewaehlt ? H - $("info").offsetTop + 14 : $("leiste").offsetHeight + 28;
+  mitteX = W / 2; mitteY = oben + (H - oben - unten) / 2;
+  basis = Math.min(W * 0.43, (H - oben - unten) * 0.5 / Math.sin(0.8) * 0.93) / AUSSEN;
+}
+
+/* Abstand umrechnen: Richtung bleibt exakt, nur die Länge wird gestaucht. */
+function skala(v) {
+  const r = laenge(v); if (!r) return [0, 0, 0];
+  const f = Math.pow(r / AUSSEN, potenz - 1);
+  return [v[0] * f, v[1] * f, v[2] * f];
+}
+let ca, sa, ce, se, zentrum = [0, 0, 0], massstab = 1;
+function dreh(v) {                              // → [rechts, unten, zum Betrachter]
+  const x = v[0] * ca - v[1] * sa, y = v[0] * sa + v[1] * ca;
+  return [x, -(y * se + v[2] * ce), v[2] * se - y * ce];
+}
+function bild(v) {
+  const q = dreh([v[0] - zentrum[0], v[1] - zentrum[1], v[2] - zentrum[2]]);
+  return [mitteX + q[0] * massstab, mitteY + q[1] * massstab, q[2]];
+}
+
+/* --------------------------------- STERNE -------------------------------- */
+let saat = 7; const zufall = () => (saat = (saat * 16807) % 2147483647) / 2147483647;
+const STERNE = Array.from({ length: 900 }, () => {
+  const z = zufall() * 2 - 1, w = zufall() * 2 * Math.PI, s = Math.sqrt(1 - z * z);
+  return { v: [s * Math.cos(w), s * Math.sin(w), z], g: 0.4 + Math.pow(zufall(), 5) * 1.3, h: 0.2 + zufall() * 0.5 };
+});
+function sterne() {
+  const R = Math.hypot(W, H) * 0.6; cx.fillStyle = "#dfe6ff";
+  for (const s of STERNE) {
+    const q = dreh(s.v); if (q[2] > 0) continue;
+    const x = W / 2 + q[0] * R, y = H / 2 + q[1] * R;
+    if (x < 0 || y < 0 || x > W || y > H) continue;
+    cx.globalAlpha = s.h; cx.beginPath(); cx.arc(x, y, s.g, 0, 7); cx.fill();
+  }
+  cx.globalAlpha = 1;
+}
+
+/* --------------------------------- BAHNEN -------------------------------- */
+const N = 240;
+function bahnPunkte(b) {
+  const aus = [];
+  for (let i = 0; i <= N; i++) aus.push(bild(skala(punkt(b, i / N * 2 * Math.PI))));
+  return aus;
+}
+function bahnZeichnen(p, vorn, sonneTiefe) {    // zwei Hälften: hinter / vor der Sonne
+  const q = p.bahn; cx.beginPath();
+  for (let i = 0; i < N; i++) {
+    if (((q[i][2] + q[i + 1][2]) / 2 > sonneTiefe) !== vorn) continue;
+    cx.moveTo(q[i][0], q[i][1]); cx.lineTo(q[i + 1][0], q[i + 1][1]);
+  }
+  cx.strokeStyle = p.farbe; cx.globalAlpha = p === gewaehlt ? 0.75 : 0.32;
+  cx.lineWidth = p === gewaehlt ? 1.5 : 1; cx.stroke(); cx.globalAlpha = 1;
+}
+function schweif(p, vorn, sonneTiefe) {
+  const S = 36; let a = null; cx.strokeStyle = p.farbe; cx.lineWidth = 2.2;
+  for (let i = 0; i <= S; i++) {
+    const c = bild(skala(punkt(p.b, p.E - sinn * 1.3 * (1 - i / S))));
+    if (a && ((a[2] + c[2]) / 2 > sonneTiefe) === vorn) {
+      cx.globalAlpha = 0.85 * Math.pow(i / S, 1.6);
+      cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(c[0], c[1]); cx.stroke();
+    }
+    a = c;
+  }
+  cx.globalAlpha = 1;
+}
+function gradring() {                           // ekliptikale Länge, außerhalb der Neptunbahn
+  const R = AUSSEN * 1.09;
+  cx.strokeStyle = cx.fillStyle = "#a3aeca"; cx.lineWidth = 1; cx.font = "11px system-ui, sans-serif";
+  cx.textAlign = "center"; cx.textBaseline = "middle";
+  cx.globalAlpha = 0.28; cx.beginPath();
+  for (let g = 0; g < 360; g += 5) {
+    const c = Math.cos(g * RAD), s = Math.sin(g * RAD), l = g % 30 ? 1.012 : 1.03;
+    const a = bild([R * c, R * s, 0]), b = bild([R * l * c, R * l * s, 0]);
+    cx.moveTo(a[0], a[1]); cx.lineTo(b[0], b[1]);
+  }
+  cx.stroke(); cx.globalAlpha = 0.6;
+  for (let g = 0; g < 360; g += 30) {
+    const q = bild([R * 1.075 * Math.cos(g * RAD), R * 1.075 * Math.sin(g * RAD), 0]);
+    cx.fillText(g + "°", q[0], q[1]);
+  }
+  cx.globalAlpha = 1;
+}
+
+/* --------------------------- SONNE UND PLANETEN -------------------------- */
+function sonne(q, r) {
+  let g = cx.createRadialGradient(q[0], q[1], r * 0.6, q[0], q[1], r * 4.5);
+  g.addColorStop(0, "rgba(255,196,92,.55)"); g.addColorStop(0.3, "rgba(255,160,60,.16)"); g.addColorStop(1, "rgba(255,140,40,0)");
+  cx.fillStyle = g; cx.beginPath(); cx.arc(q[0], q[1], r * 4.5, 0, 7); cx.fill();
+  g = cx.createRadialGradient(q[0], q[1], 0, q[0], q[1], r);
+  g.addColorStop(0, "#fffbe8"); g.addColorStop(0.55, "#ffe28a"); g.addColorStop(1, "#f9a63a");
+  cx.fillStyle = g; cx.beginPath(); cx.arc(q[0], q[1], r, 0, 7); cx.fill();
+}
+/* Saturns Nordpol (RA 40,589°, Dek 83,537°) in ekliptikale Koordinaten umgerechnet → zwei Achsen der Ringebene */
+const RING = (() => {
+  const ra = 40.589 * RAD, de = 83.537 * RAD, ep = 23.43928 * RAD;
+  const x = Math.cos(de) * Math.cos(ra), y = Math.cos(de) * Math.sin(ra), z = Math.sin(de);
+  const n = [x, y * Math.cos(ep) + z * Math.sin(ep), z * Math.cos(ep) - y * Math.sin(ep)];
+  const h = Math.hypot(n[0], n[1]), u = [-n[1] / h, n[0] / h, 0];
+  return { n, u, v: [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]] };
+})();
+function ringe(q, r, vorn) {
+  // C-, B- und A-Ring in Saturnradien, dazwischen die Cassinische Teilung
+  for (const [ri, ra, f] of [[1.24, 1.52, "rgba(170,150,115,.35)"], [1.53, 1.95, "rgba(236,214,168,.85)"], [2.03, 2.27, "rgba(205,184,142,.7)"]]) {
+    cx.strokeStyle = f; cx.lineWidth = 0.5; cx.fillStyle = f;
+    for (let i = 0; i < 72; i++) {
+      const e = [i, i + 1.06].map(k => { const w = k / 72 * 2 * Math.PI, c = Math.cos(w), s = Math.sin(w);
+        return dreh([0, 1, 2].map(j => RING.u[j] * c + RING.v[j] * s)); });
+      if ((e[0][2] + e[1][2] > 0) !== vorn) continue;
+      cx.beginPath();
+      cx.moveTo(q[0] + e[0][0] * ri * r, q[1] + e[0][1] * ri * r); cx.lineTo(q[0] + e[0][0] * ra * r, q[1] + e[0][1] * ra * r);
+      cx.lineTo(q[0] + e[1][0] * ra * r, q[1] + e[1][1] * ra * r); cx.lineTo(q[0] + e[1][0] * ri * r, q[1] + e[1][1] * ri * r);
+      cx.fill();
+    }
+  }
+}
+function planet(p) {
+  const q = p.q, r = p.r;
+  if (p === SATURN) ringe(q, r, false);
+  cx.save(); cx.beginPath(); cx.arc(q[0], q[1], r, 0, 7); cx.fillStyle = p.farbe; cx.fill(); cx.clip();
+  if (p.name === "Jupiter" && r > 5) {
+    cx.fillStyle = "rgba(130,78,48,.5)";
+    for (const [y, h] of [[-0.62, 0.12], [-0.32, 0.2], [0.18, 0.2], [0.55, 0.12]]) cx.fillRect(q[0] - r, q[1] + y * r, 2 * r, h * r);
+  }
+  const l = laenge(p.v), s = dreh([-p.v[0] / l, -p.v[1] / l, -p.v[2] / l]);   // Richtung zur Sonne
+  const gx = q[0] + s[0] * r * 0.7, gy = q[1] + s[1] * r * 0.7;
+  const g = cx.createRadialGradient(gx, gy, 0, gx, gy, r * (1.55 + 0.45 * s[2]));
+  g.addColorStop(0, "rgba(255,255,255,.35)"); g.addColorStop(0.35, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(4,6,16,.86)");
+  cx.fillStyle = g; cx.fillRect(q[0] - r, q[1] - r, 2 * r, 2 * r); cx.restore();
+  if (p === SATURN) ringe(q, r, true);
+  if (p === gewaehlt) {
+    cx.strokeStyle = "#f4c266"; cx.lineWidth = 1.5; cx.beginPath();
+    cx.arc(q[0], q[1], r * (p === SATURN ? 2.4 : 1) + 5, 0, 7); cx.stroke();
+  }
+}
+function namen() {
+  const belegt = PLANETEN.map(p => [p.q[0] - p.r, p.q[1] - p.r, p.q[0] + p.r, p.q[1] + p.r, p]);
+  const folge = [...PLANETEN].reverse().sort((a, b) => (b === gewaehlt) - (a === gewaehlt));
+  cx.textAlign = "left"; cx.textBaseline = "middle"; cx.font = "13px system-ui, sans-serif";
+  for (const p of folge) {
+    const b = cx.measureText(p.name).width, ab = p.r * (p === SATURN ? 2.3 : 1) + 8, y = p.q[1];
+    for (const x of [p.q[0] + ab, p.q[0] - ab - b]) {
+      const k = [x - 2, y - 8, x + b + 2, y + 8];
+      if (belegt.some(o => o[4] !== p && k[0] < o[2] && k[2] > o[0] && k[1] < o[3] && k[3] > o[1])) continue;
+      cx.fillStyle = "rgba(8,11,22,.55)"; cx.fillRect(k[0], k[1], b + 4, 16);
+      cx.fillStyle = p === gewaehlt ? "#f4c266" : "#e8ecf7"; cx.fillText(p.name, x, y);
+      belegt.push([...k, null]); break;
+    }
+  }
+}
+
+/* ---------------------------------- BILD --------------------------------- */
+function zeichnen() {
+  cx.fillStyle = "#080b16"; cx.fillRect(0, 0, W, H);
+  ca = Math.cos(az); sa = Math.sin(az); ce = Math.cos(el); se = Math.sin(el);
+  massstab = basis * zoom;
+  for (const p of PLANETEN) { p.b = elemente(p, zeit); p.E = kepler(p.b.M, p.b.e); p.v = punkt(p.b, p.E); }
+  zentrum = folgen && gewaehlt ? skala(gewaehlt.v) : [0, 0, 0];
+  const gross = Math.min(2.6, Math.max(0.55, Math.sqrt(zoom))) * Math.min(1, Math.max(0.6, basis * AUSSEN / 380));
+  for (const p of PLANETEN) {
+    p.bahn = bahnPunkte(p.b); p.q = bild(skala(p.v));
+    p.r = Math.max(2, 13 * Math.sqrt(p.d / 142984) * gross);
+  }
+  sterne(); gradring();
+  const s = bild([0, 0, 0]);
+  const merkur = laenge(skala([0.3075, 0, 0])) * massstab;   // kleinster Merkurabstand am Bildschirm
+  const rs = Math.max(2.5, Math.min(17 * gross, merkur * 0.55));
+  const reihe = [...PLANETEN].sort((a, b) => a.q[2] - b.q[2]);
+  for (const vorn of [false, true]) {
+    for (const p of PLANETEN) { bahnZeichnen(p, vorn, s[2]); schweif(p, vorn, s[2]); }
+    for (const p of reihe) if ((p.q[2] > s[2]) === vorn) planet(p);
+    if (!vorn) sonne(s, rs);
+  }
+  namen();
+}
+
+/* --------------------------------- ANZEIGE -------------------------------- */
+const zahl = (x, n = 0) => x.toLocaleString("de-DE", { minimumFractionDigits: n, maximumFractionDigits: n });
+const datumText = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", year: "numeric" });
+const alsDate = () => new Date(J2000 + zeit * TAG);
+const setze = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function dauer(ae) {
+  const s = Math.round(ae * LICHT_S), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h} h ${m} min` : `${m} min ${s % 60} s`;
+}
+function anzeige() {
+  const d = alsDate(); setze("datum", datumText.format(d));
+  const j = d.getFullYear(), ausserhalb = j < 1800 || j > 2050, am = zeit <= GRENZE[0] || zeit >= GRENZE[1];
+  $("hinweis").hidden = !ausserhalb;
+  if (ausserhalb) setze("hinweis", am ? "Ende des Zeitraums erreicht. Mit „Heute“ geht es zurück."
+    : "Die Bahndaten gelten für 1800 bis 2050. Hier werden die Orte ungenauer.");
+  if (!gewaehlt) return;
+  const p = gewaehlt, r = laenge(p.v), e = ERDE.v;
+  setze("iSonne", zahl(r * AE_KM / 1e6, 1) + " Mio. km");
+  setze("iTempo", zahl(29.7847 * Math.sqrt(2 / r - 1 / p.b.a), 1) + " km/s");
+  $("iErde").hidden = $("iErdeT").hidden = p === ERDE;
+  setze("iErde", zahl(Math.hypot(p.v[0] - e[0], p.v[1] - e[1], p.v[2] - e[2]) * AE_KM / 1e6, 1) + " Mio. km");
+  setze("iLicht", dauer(r));
+}
+function tempoZeigen() {
+  const t = tempo;
+  setze("tempotext", t < 1 ? `${zahl(t * 24, 0)} Stunden pro Sekunde` : t < 365 ? `${zahl(t, t < 10 ? 1 : 0)} Tage pro Sekunde` : `${zahl(t / 365.25, 1)} Jahre pro Sekunde`);
+}
+function spielZeigen() { $("spiel").textContent = laeuft ? "Pause" : "Abspielen"; }
+function waehle(p) {
+  gewaehlt = p; if (!p) folgen = false;
+  $("info").hidden = !p;
+  [...$("liste").children].forEach((k, i) => k.setAttribute("aria-pressed", PLANETEN[i] === p));
+  $("folgen").setAttribute("aria-pressed", folgen);
+  if (!p) return groesse();
+  setze("iName", p.name); setze("iText", p.text);
+  $("iFest").innerHTML = [["Durchmesser", zahl(p.d) + " km"], ["Umlaufzeit", p.jahr], ["Eigendrehung", p.dreh],
+    ["Achsneigung", p.neig], ["Mittlere Temperatur", (p.temp < 0 ? "−" : "") + Math.abs(p.temp) + " °C"], ["Bekannte Monde", p.monde]]
+    .map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("");
+  groesse();
+}
+function massstabText() {
+  $("echt").setAttribute("aria-pressed", zielPotenz === 1);
+  $("masse").textContent = (zielPotenz === 1 ? "Abstände maßstäblich." : "Abstände gestaucht, damit alle Bahnen ins Bild passen.")
+    + " Sonne und Planeten sind stark vergrößert. 0° zeigt zum Frühlingspunkt.";
+}
+
+/* -------------------------------- BEDIENUNG ------------------------------- */
+PLANETEN.forEach(p => {
+  const k = document.createElement("button"); k.setAttribute("aria-pressed", "false");
+  k.innerHTML = `<i style="background:${p.farbe}"></i>${p.name}`;
+  k.onclick = () => waehle(gewaehlt === p ? null : p); $("liste").append(k);
+});
+const T0 = 0.1, T1 = 2000;
+$("tempo").value = Math.round(Math.log(tempo / T0) / Math.log(T1 / T0) * 100);
+$("tempo").oninput = e => { tempo = T0 * Math.pow(T1 / T0, e.target.value / 100); tempoZeigen(); };
+const umschalten = () => { laeuft = !laeuft; spielZeigen(); };
+$("spiel").onclick = umschalten;
+$("richtung").onclick = e => { sinn = -sinn; e.currentTarget.setAttribute("aria-pressed", sinn < 0); };
+$("heute").onclick = () => { zeit = jetzt(); $("wahl").value = ""; };
+$("wahl").onchange = e => {
+  const [j, m, t] = e.target.value.split("-").map(Number);
+  if (!j || j < 1800 || j > 2050) return;
+  zeit = (new Date(j, m - 1, t, 12) - J2000) / TAG; laeuft = false; spielZeigen();
+};
+$("echt").onclick = () => { zielPotenz = zielPotenz === 1 ? 0.5 : 1; massstabText(); };
+const grenzeZoom = z => Math.min(80, Math.max(0.4, z));
+$("alle").onclick = () => { zielZoom = 1; folgen = false; $("folgen").setAttribute("aria-pressed", false); };
+$("innen").onclick = () => { $("alle").onclick(); zielZoom = Math.pow(AUSSEN / 1.67, zielPotenz) * 0.85; };
+$("folgen").onclick = e => { folgen = !folgen; e.currentTarget.setAttribute("aria-pressed", folgen); };
+$("zu").onclick = () => waehle(null);
+
+const finger = new Map(); let weg = 0, spreiz = 0;
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); finger.set(e.pointerId, [e.clientX, e.clientY]); if (finger.size === 1) weg = 0; spreiz = 0; cv.classList.add("zieht"); };
+cv.onpointermove = e => {
+  const alt = finger.get(e.pointerId); if (!alt) return;
+  const dx = e.clientX - alt[0], dy = e.clientY - alt[1]; finger.set(e.pointerId, [e.clientX, e.clientY]);
+  if (finger.size === 1) {
+    weg += Math.hypot(dx, dy); if (weg < 5) return;
+    az += dx * 0.006; el = Math.min(Math.PI / 2, Math.max(0.03, el + dy * 0.006));
+  } else {
+    weg = 99; const [a, b] = [...finger.values()], s = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (spreiz) zoom = zielZoom = grenzeZoom(zielZoom * s / spreiz); spreiz = s;
+  }
+};
+const los = e => {
+  if (!finger.delete(e.pointerId)) return; spreiz = 0;
+  if (!finger.size) cv.classList.remove("zieht");
+  if (e.type === "pointerup" && !finger.size && weg < 5) {
+    let best = null, bd = 1e9;
+    for (const p of PLANETEN) { const d = Math.hypot(p.q[0] - e.clientX, p.q[1] - e.clientY); if (d < Math.max(18, p.r + 8) && d < bd) { bd = d; best = p; } }
+    waehle(best);
+  }
+};
+cv.onpointerup = los; cv.onpointercancel = los;
+cv.addEventListener("wheel", e => { e.preventDefault(); zielZoom = grenzeZoom(zielZoom * Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0014))); }, { passive: false });
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape") return waehle(null);
+  if (e.target.matches("input, button")) return;
+  if (e.key === " ") { e.preventDefault(); umschalten(); }
+  else if (e.key >= "1" && e.key <= "8") waehle(PLANETEN[e.key - 1]);
+  else if (e.key === "+") zielZoom = grenzeZoom(zielZoom * 1.25);
+  else if (e.key === "-") zielZoom = grenzeZoom(zielZoom / 1.25);
+});
+addEventListener("resize", groesse);
+
+/* --------------------------------- SCHLEIFE ------------------------------- */
+let zuletzt = performance.now();
+function takt(n) {
+  const dt = Math.min(0.1, Math.max(0, (n - zuletzt) / 1000)); zuletzt = n;
+  if (laeuft) zeit = Math.min(GRENZE[1], Math.max(GRENZE[0], zeit + sinn * tempo * dt));
+  const f = ruhig ? 1 : 1 - Math.exp(-dt * 6);
+  zoom += (zielZoom - zoom) * f; potenz += (zielPotenz - potenz) * f;
+  zeichnen(); anzeige(); requestAnimationFrame(takt);
+}
+tempoZeigen(); spielZeigen(); massstabText(); groesse(); requestAnimationFrame(takt);
+</script>
+</body>
+</html>
